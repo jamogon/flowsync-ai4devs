@@ -42,14 +42,7 @@ export function TaskProgress({ done, total }: TaskProgressProps) {
         </p>
         <span className="font-medium tabular-nums">{percentText}</span>
       </div>
-      {/* Azul escrito a pelo a propósito, y solo en esta barra: el relleno del
-          catálogo es `bg-primary`, y aquí se pidió este azul en su lugar. Se
-          pinta desde fuera, sobre el hijo del `Progress`, para no tocar `ui/`. */}
-      <Progress
-        value={percent}
-        aria-hidden="true"
-        className="*:data-[slot=progress-indicator]:bg-blue-600"
-      />
+      <Progress value={percent} aria-hidden="true" />
     </div>
   )
 }
