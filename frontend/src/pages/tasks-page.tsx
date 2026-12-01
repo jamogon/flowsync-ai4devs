@@ -7,6 +7,7 @@ import { useAuth } from '@/auth/use-auth'
 import { useAuthForm } from '@/auth/use-auth-form'
 import { TaskItem } from '@/components/task-item'
 import { TaskFilter } from '@/components/task-filter'
+import { TaskProgress } from '@/components/task-progress'
 import { FieldError } from '@/components/field-error'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -42,9 +43,14 @@ export function TasksPage() {
   // El filtro pedido no existe. Va aparte de `loadError` a propósito: son dos
   // finales distintos y compartirlos es justo lo que hay que evitar.
   const [invalidFilter, setInvalidFilter] = useState<string | null>(null)
-  // Cuántas tareas hechas hay, para distinguir «el espacio está vacío» de
-  // «no queda nada abierto». Solo se resuelve cuando hace falta.
-  const [doneCount, setDoneCount] = useState<number | null>(null)
+  // El estado de cada tarea del espacio entero, no solo de las que se ven: de
+  // aquí salen el indicador de lo hecho y el «no queda nada abierto». Se guarda
+  // por tarea y no como dos contadores porque escribir «esta tarea está en este
+  // estado» dos veces deja el mismo número, y sumar y restar no.
+  // `null` es que todavía se está contando; `'unavailable'`, que no se pudo.
+  const [spaceStatuses, setSpaceStatuses] = useState<
+    ReadonlyMap<number, TaskStatus> | 'unavailable' | null
+  >(null)
   const [title, setTitle] = useState('')
   const [statusError, setStatusError] = useState<string | null>(null)
   // Lo que una acción mía se ha llevado fuera de la vista actual. No es un
@@ -67,6 +73,17 @@ export function TasksPage() {
     [statusParam],
   )
 
+  /**
+   * Apunta el estado de una tarea en el recuento del espacio. Si el recuento
+   * todavía no ha llegado o no se pudo hacer, no se toca: empezarlo a partir de
+   * una sola tarea sería inventarse el resto.
+   */
+  const setSpaceStatus = useCallback((id: number, status: TaskStatus) => {
+    setSpaceStatuses((current) =>
+      current instanceof Map ? new Map(current).set(id, status) : current,
+    )
+  }, [])
+
   useEffect(() => {
     if (!token) return
 
@@ -75,24 +92,37 @@ export function TasksPage() {
     setTasks(null)
     setLoadError(null)
     setInvalidFilter(null)
-    setDoneCount(null)
+    setSpaceStatuses(null)
     setNotice(null)
     setStatusError(null)
 
-    api
-      .listTasks(token, statusParam ?? undefined)
-      .then(async (loaded) => {
+    const listRequest = api.listTasks(token, statusParam ?? undefined)
+
+    // El espacio entero son las abiertas (la lista sin acotar) más las hechas:
+    // los estados son tres y fijos, así que esas dos listas no se pisan y no
+    // se deja nada fuera. Lo que está en la papelera no sale en ninguna. Si la
+    // lista que se pinta ya es una de las dos, se reaprovecha.
+    const openRequest = statusParam ? api.listTasks(token) : listRequest
+    const doneRequest =
+      statusParam === 'done' ? listRequest : api.listTasks(token, 'done')
+
+    Promise.all([openRequest, doneRequest])
+      .then(([open, done]) => {
+        if (cancelled) return
+        setSpaceStatuses(
+          new Map([...open, ...done].map((task) => [task.id, task.status])),
+        )
+      })
+      // Medio espacio da números falsos: si falta una de las dos, no se cuenta.
+      // No se avisa de nada, porque la lista, que es lo que importa, va aparte.
+      .catch(() => {
+        if (!cancelled) setSpaceStatuses('unavailable')
+      })
+
+    listRequest
+      .then((loaded) => {
         if (cancelled) return
         setTasks(loaded)
-
-        // Una vista por defecto vacía puede significar dos cosas muy
-        // distintas: que no hay nada, o que ya está todo hecho. Decir la
-        // primera cuando la verdad es la segunda le cuenta al equipo que no ha
-        // hecho nada. Una segunda consulta, y solo en este caso, lo resuelve.
-        if (statusParam || loaded.length > 0) return
-
-        const done = await api.listTasks(token, 'done').catch(() => [])
-        if (!cancelled) setDoneCount(done.length)
       })
       .catch((error: unknown) => {
         if (cancelled) return
@@ -141,6 +171,7 @@ export function TasksPage() {
       // La API devuelve la lista con las más recientes primero, así que la
       // recién creada entra por arriba. Sin recargar ni volver a pedirla.
       setTasks((current) => [created, ...(current ?? [])])
+      setSpaceStatus(created.id, created.status)
       setTitle('')
 
       // Toda tarea nace pendiente, así que con el filtro puesto en otro estado
@@ -168,6 +199,7 @@ export function TasksPage() {
             item.id === task.id ? { ...item, status } : item,
           ) ?? current,
       )
+      setSpaceStatus(task.id, status)
       setPendingIds((current) => new Set(current).add(task.id))
       setStatusError(null)
       setNotice(
@@ -185,6 +217,7 @@ export function TasksPage() {
             current?.map((item) => (item.id === updated.id ? updated : item)) ??
             current,
         )
+        setSpaceStatus(updated.id, updated.status)
       } catch (error: unknown) {
         setTasks(
           (current) =>
@@ -192,6 +225,7 @@ export function TasksPage() {
               item.id === task.id ? { ...item, status: previousStatus } : item,
             ) ?? current,
         )
+        setSpaceStatus(task.id, previousStatus)
         setNotice(null)
         setStatusError(
           `No se ha podido cambiar el estado. ${
@@ -206,7 +240,7 @@ export function TasksPage() {
         })
       }
     },
-    [matchesFilter, pendingIds, token],
+    [matchesFilter, pendingIds, setSpaceStatus, token],
   )
 
   // Lo que se pinta no es lo que trajo la API sino lo que sigue cumpliendo el
@@ -217,6 +251,19 @@ export function TasksPage() {
   // afirmarlo con un `as`: lo que viene de la URL no merece ese voto de
   // confianza, y aquí es donde se nota si no lo era.
   const activeStatus = TASK_STATUSES.find((status) => status === statusParam)
+
+  const spaceTotal = spaceStatuses instanceof Map ? spaceStatuses.size : 0
+  // Una vista por defecto vacía puede significar dos cosas muy distintas: que
+  // no hay nada, o que ya está todo hecho. Decir la primera cuando la verdad es
+  // la segunda le cuenta al equipo que no ha hecho nada. Si no se pudo contar,
+  // se queda en cero, que es lo que se hacía antes de existir el indicador.
+  const doneCount =
+    spaceStatuses === null
+      ? null
+      : spaceStatuses === 'unavailable'
+        ? 0
+        : [...spaceStatuses.values()].filter((status) => status === 'done')
+            .length
 
   return (
     <div className="bg-muted/40 min-h-svh">
@@ -292,6 +339,14 @@ export function TasksPage() {
             <InfoIcon />
             <AlertDescription>{notice}</AlertDescription>
           </Alert>
+        )}
+
+        {/* Sin ninguna tarea en el espacio no se pinta: un «0 de 0» no dice
+            nada y le quita sitio a la explicación del espacio vacío. */}
+        {doneCount !== null && spaceTotal > 0 && (
+          <div className="mb-3">
+            <TaskProgress done={doneCount} total={spaceTotal} />
+          </div>
         )}
 
         {visibleTasks === undefined ? (
