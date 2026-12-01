@@ -153,6 +153,13 @@ Organización de `src/`:
 - `routes/` — `app-routes.tsx` más los guards `protected-route.tsx` y `public-only-route.tsx`.
 - `pages/`, `components/` — pantallas y componentes propios.
 
+### De dónde sale una pieza de interfaz
+
+- **Primero, el catálogo.** Hoy `src/components/ui/` tiene `alert` (`default`, `destructive`), `button` (`default`, `destructive`, `outline`, `secondary`, `ghost`, `link`; tamaños `default`, `xs`, `sm`, `lg` y los `icon-*`), `card` (con `CardHeader`, `CardTitle`, `CardDescription`, `CardAction`, `CardContent` y `CardFooter`), `input`, `label` y `progress`. Antes de escribir un botón, un enlace con aspecto de botón, un aviso o un campo, se usa la pieza que ya está.
+- **Lo que falta se trae con el CLI, no se escribe a mano**: `npx shadcn@latest add <componente>`, desde `frontend/`. Ojo: el CLI actual genera el componente importando `cn` de un paquete `cn` y lo añade a `package.json`. Se quita esa dependencia y se apunta la importación a `@/lib/utils`, como en el resto del catálogo (es el único retoque admitido en `ui/`).
+- **Un elemento de interfaz escrito por su cuenta fuera de `ui/` es una decisión, no un descuido**: se declara. Un comentario en el sitio dice qué pieza del catálogo no sirve y por qué, y se menciona al presentar el cambio. No cuentan los contenedores de maquetación ni lo que el catálogo no sabe hacer (un avatar de iniciales, un spinner).
+- **Los colores salen de los tokens de `src/index.css`** (`bg-primary`, `text-muted-foreground`…), nunca a pelo. El hook `PostToolUse` `.claude/hooks/color-con-nombre.sh` avisa, sin bloquear, cuando una edición en `frontend/src/` introduce un hexadecimal o una clase de paleta cruda (`bg-blue-600`). Si el caso es legítimo, se deja y se dice.
+
 La URL de la API sale de `VITE_API_URL` (ver `frontend/.env.example`); por defecto `http://localhost:3333`.
 
 ## Reglas de proceso
