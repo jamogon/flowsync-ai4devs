@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite'
+import { expect, userEvent, within } from 'storybook/test'
 
 import { Input } from './input'
 
@@ -29,4 +30,22 @@ export const Deshabilitado: Story = {
 
 export const Invalido: Story = {
   args: { 'aria-invalid': true, defaultValue: '   ' },
+}
+
+/**
+ * No solo cómo se ve: que el campo acepta lo que se escribe y que se puede
+ * vaciar. Se busca como lo encuentra quien lo usa, por su rol y su nombre.
+ */
+export const EscribirYBorrar: Story = {
+  play: async ({ canvasElement }) => {
+    const field = within(canvasElement).getByRole('textbox', {
+      name: 'Título de la tarea',
+    })
+
+    await userEvent.type(field, 'Preparar la demo del viernes')
+    await expect(field).toHaveValue('Preparar la demo del viernes')
+
+    await userEvent.clear(field)
+    await expect(field).toHaveValue('')
+  },
 }
