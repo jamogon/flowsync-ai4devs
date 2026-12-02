@@ -73,9 +73,10 @@ npm run dev
 npm run build     # tsc -b && vite build (aquí se hace el typecheck)
 npm run lint      # oxlint (NO eslint)
 npm run format    # prettier --write .
+npm run storybook # catálogo de componentes en :6006 (make ui)
 ```
 
-No hay runner de tests instalado en el frontend.
+Tests del frontend, desde la raíz: `make test-ui` comprueba cada historia de Storybook (`*.stories.tsx`, al lado de su componente) en un Chromium sin ventana, con Vitest; `make test-web` corre el recorrido de Playwright de `frontend/e2e/`, que levanta su propio backend (3334) y Vite (5174) contra la base de **pruebas**. No hay tests unitarios del frontend.
 
 ## Arquitectura del backend
 
@@ -142,7 +143,7 @@ El stack va deliberadamente en versiones muy recientes: **AdonisJS 7, Lucid 22, 
 
 ## Frontend
 
-El typecheck vive dentro de `npm run build`; el lint es **oxlint** (`.oxlintrc.json`), no eslint. El formateo es Prettier (`.prettierrc.json`: `semi: false`, `singleQuote: true`, para respetar el estilo ya existente); un hook `PostToolUse` en `.claude/settings.json` lo corre automáticamente sobre cada fichero de `frontend/` que Claude edite. No hay runner de tests instalado.
+El typecheck vive dentro de `npm run build`; el lint es **oxlint** (`.oxlintrc.json`), no eslint. El formateo es Prettier (`.prettierrc.json`: `semi: false`, `singleQuote: true`, para respetar el estilo ya existente); un hook `PostToolUse` en `.claude/settings.json` lo corre automáticamente sobre cada fichero de `frontend/` que Claude edite. Las historias de Storybook y el recorrido de Playwright están descritos arriba, en *Comandos*.
 
 Stack: **Tailwind v4** (plugin de Vite, sin `tailwind.config.js`; los tokens viven en `src/index.css`), **shadcn/ui** (`components.json`, componentes generados en `src/components/ui/` — se traen con `npx shadcn@latest add <componente>` y no se editan a mano) y **react-router**. El alias `@/*` → `src/*` está declarado a la vez en `tsconfig.app.json` (sin `baseUrl`, deprecado en TS 6) y en `vite.config.ts`.
 
