@@ -1,0 +1,64 @@
+# Publica el Storybook del frontend en Chromatic en cada pull request, para
+# revisar el catálogo pintado, y lo que cambia visualmente de una versión a
+# otra, sin arrancarlo en local.
+#
+# El token del proyecto de Chromatic vive en el secreto `CHROMATIC_PROJECT_TOKEN`
+# del repositorio, no en ningún fichero.
+name: chromatic
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Solo lee el repositorio. Lo que publica va a Chromatic con su propio token,
+# no a GitHub: no comenta el PR ni escribe en el repositorio.
+permissions:
+  contents: read
+
+# Si llegan dos pushes seguidos al mismo PR, solo interesa publicar el último.
+concurrency:
+  group: chromatic-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  chromatic:
+    name: Storybook en Chromatic
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    # Un PR que viene de un fork no recibe los secretos del repositorio: sin
+    # CHROMATIC_PROJECT_TOKEN la publicación fallaría sin explicar por qué, y un
+    # rojo que no dice nada del código acaba ignorándose. Se salta limpiamente,
+    # con la misma condición que revisor.yml.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # Chromatic compara con lo publicado en commits anteriores y necesita
+          # el historial para encontrarlos: con un clon superficial no tiene con
+          # qué comparar.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Instalar dependencias del frontend
+        run: npm ci
+
+      # Construye el Storybook con el script `build-storybook` de
+      # frontend/package.json y lo sube. `working-directory` no se aplica a un
+      # paso con `uses`, por eso la acción recibe la carpeta en `workingDir`.
+      - name: Publicar en Chromatic
+        uses: chromaui/action@v18
+        with:
+          projectToken: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
+          workingDir: frontend
+          buildScriptName: build-storybook
